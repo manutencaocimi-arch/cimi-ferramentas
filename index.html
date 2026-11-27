@@ -693,10 +693,13 @@ function pedidoEditar(id){const r=(D.rc||[]).find(y=>y.id===id),x=(RC||[]).find(
  else if(tp==='entrega_cimi')campos=`<label>📍 Entregar em (local)</label><select id="g2" style="width:100%">${lo(r.tr_destino_id)}</select><label>Lista de materiais</label><div id="g4">${(lista.length?lista:[{}]).map(linha).join('')}</div><button class="btn s o" type="button" id="g5" style="margin:4px 0 8px">➕ Adicionar item</button>`;
  else if(avulso)campos=`<label>📍 Local onde está o material</label><select id="g1" style="width:100%">${lo(r.local_id)}</select><label>Material</label><input id="g3" value="${esc(r.material||'')}">`;
  else campos=`<div class="m" style="margin:6px 0">${esc(x.ferramenta||'')} ${esc(x.patrimonio||'')} · ${esc(x.local||'')} — só a observação pode ser alterada.</div>`;
+ const fAt=x.foto_pedido||r.foto_pedido_url||'';
  exModal(`<h3>✏️ Editar pedido</h3>${campos}<label>Observação</label><textarea id="g6" rows="2">${esc(r.obs||'')}</textarea>
+ <label>📷 Foto do pedido</label>${fAt?`<div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap"><div style="text-align:center"><div class="m">Atual</div><img src="${esc(fAt)}" style="max-width:150px;max-height:150px;border-radius:8px;border:1px solid var(--b);cursor:zoom-in" onclick="foto('${esc(fAt)}')"></div><div id="gfp"></div></div>`:'<div class="m">Este pedido está sem foto.</div><div id="gfp"></div>'}
+ <div class="m" style="margin:6px 0 2px">Enviou a foto errada? Escolha a foto certa abaixo — ela substitui a atual ao salvar.</div><input type="file" id="gf" accept="image/*" capture="environment">
  <label>🔒 Sua senha de acesso (obrigatória)</label><input type="text" name="usuario_cimi" autocomplete="username" value="${esc(me.email||'')}" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"><input id="g7" type="password" autocomplete="new-password"><div class="err" id="g8"></div>
  <div class="acts" style="margin-top:14px"><button class="btn" id="g9" style="flex:1;padding:12px">Salvar alterações</button><button class="btn o" id="ga">Cancelar</button></div>`,
- (m,c)=>{m.querySelector('#ga').onclick=c;const ad=m.querySelector('#g5');if(ad)ad.onclick=()=>m.querySelector('#g4').insertAdjacentHTML('beforeend',linha());
+ (m,c,pv)=>{m.querySelector('#ga').onclick=c;const gf=m.querySelector('#gf');gf.onchange=()=>{const f=gf.files[0],b=m.querySelector('#gfp');b.innerHTML=f?`<div style="text-align:center"><div class="m" style="color:#1e7a3c;font-weight:700">Nova (vai substituir)</div><img src="${URL.createObjectURL(f)}" style="max-width:150px;max-height:150px;border-radius:8px;border:2px solid var(--g)"></div>`:''};const ad=m.querySelector('#g5');if(ad)ad.onclick=()=>m.querySelector('#g4').insertAdjacentHTML('beforeend',linha());
   m.querySelector('#g9').onclick=async e=>{const b=e.target,er=m.querySelector('#g8'),q=s=>m.querySelector(s),dados={obs:q('#g6').value.trim()};er.textContent='';
    if(q('#g1'))dados.local=q('#g1').value;if(q('#g2'))dados.destino=q('#g2').value;if(q('#g3'))dados.material=q('#g3').value.trim();
    if((q('#g1')&&!dados.local)||(q('#g2')&&!dados.destino))return er.textContent='Selecione os locais.';
@@ -706,7 +709,12 @@ function pedidoEditar(id){const r=(D.rc||[]).find(y=>y.id===id),x=(RC||[]).find(
    b.disabled=true;er.textContent='Conferindo…';
    try{if(!await checkPw(q('#g7').value)){b.disabled=false;return er.textContent='Senha incorreta.'}
     const {data,error}=await sb.rpc('fluxo_editar_pedido',{p_id:id,p_dados:dados});if(error)throw error;
-    if(data==='ok'){c();await logEdit('recolhimentos',(x.ferramenta||'Pedido')+' · '+(x.local||''),[['pedido','editado',JSON.stringify(dados).slice(0,200)]]);await load();await carregaRC();toast('Pedido atualizado ✔')}
+    if(data==='ok'){let fmsg='';const nf=gf.files[0];
+     if(nf){er.textContent='Enviando a nova foto…';try{const url=await fxUp(nf,id);const r2=await sb.rpc('fluxo_trocar_foto_pedido',{p_id:String(id),p_foto:url});
+       if(r2.error)throw new Error(/fluxo_trocar_foto_pedido|function|schema cache/i.test(r2.error.message||'')?'a troca de foto ainda não foi instalada no banco (rode o arquivo pedido_trocar_foto.sql no Supabase)':r2.error.message);
+       if(r2.data!=='ok')throw new Error(GMSG[r2.data]||fxErr(r2.data));fmsg=' e foto trocada'}
+      catch(xf){b.disabled=false;er.innerHTML='Os dados foram salvos, mas a foto <b>não</b> foi trocada: '+esc(xf.message||xf);await load();await carregaRC();return}}
+     c();await logEdit('recolhimentos',(x.ferramenta||'Pedido')+' · '+(x.local||''),[['pedido','editado'+(nf?' (foto trocada)':''),JSON.stringify(dados).slice(0,200)]]);await load();await carregaRC();toast('Pedido atualizado'+fmsg+' ✔')}
     else{b.disabled=false;er.textContent=GMSG[data]||fxErr(data)}}
    catch(x2){b.disabled=false;er.textContent='Erro: '+(x2.message||x2)}}})}
 let EXL=null;
@@ -1613,7 +1621,7 @@ function kitRel(tipo){const ps=kLista();if(!ps.length)return toast('Nenhuma pess
 // ---------- Telas ----------
 function render(){
  const tabs=[['painel','🧰 Ferramentas'],['hist','🕘 Movimentações'],['locais','📍 Locais'],['pessoas','👷 Pessoas'],['kits','🎒 Kits pessoais'+((()=>{const n=(D.p||[]).filter(p=>kDiv(p.id)).length;return n?' <span class="pill u" title="Kits com divergência na última conferência">'+n+'</span>':''})())],['funcoes','🏷️ Funções'],['edic','✏️ Edições']];{const nr=rcPend().length+rcRec().length;tabs.push(['recol','🚚 Recolhimentos'+(nr?' <span class="pill u">'+nr+'</span>':'')]);const na=aprPend().length;tabs.push(['aprov','🔀 Aprovações'+(na?' <span class="pill u">'+na+'</span>':'')])}if(me.papel==='principal')tabs.push(['acessos','🔑 Acessos']);
- $('#app').innerHTML=`<header><h1>🛠️ CIMI · Controle de Ferramentas <span style="font-size:11px;font-weight:400;opacity:.75">versão 20/11 12h10</span></h1><small>${esc(me.nome)} (${meCargo()||(me.papel==='principal'?'principal':'correlato')})</small><button class="btn o s" onclick="sair()">Sair</button></header>
+ $('#app').innerHTML=`<header><h1>🛠️ CIMI · Controle de Ferramentas <span style="font-size:11px;font-weight:400;opacity:.75">versão 27/11 12h30</span></h1><small>${esc(me.nome)} (${meCargo()||(me.papel==='principal'?'principal':'correlato')})</small><button class="btn o s" onclick="sair()">Sair</button></header>
  <nav>${tabs.map(t=>`<button class="${tab===t[0]?'on':''}" onclick="tab='${t[0]}';q='';render()">${t[1]}</button>`).join('')}</nav><main>${{painel,hist:histView,locais,pessoas,kits,funcoes,edic,acessos,recol:recolHtml,aprov:aprovView}[tab]()}</main>`;
  const s=$('#q');if(s){s.oninput=e=>{if(!e.inputType){e.target.value=q;return}q=e.target.value;const p=e.target.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)}}
  if(kReabre){const k=kReabre;kReabre=null;kitVer(k);if(kExtPend&&String(kExtPend.pid)===String(k)){const e=kExtPend;kExtPend=null;kitExtravioGerar(e.pid,e.ids)}}}
