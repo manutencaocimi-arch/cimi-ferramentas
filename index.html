@@ -768,10 +768,10 @@ async function start(){
  await load(); render();carregaRC();
  sb.channel('rt').on('postgres_changes',{event:'*',schema:'public'},async()=>{await load();render();carregaRC()}).subscribe()}
 async function load(){
- const [f,l,m,e,pe,fu,rc,cg,ki,kc,kt,kx]=await Promise.all([sb.from('ferramentas').select('*').order('nome'),sb.from('locais').select('*').order('nome'),
-  sb.from('movimentacoes').select('*').order('created_at',{ascending:false}).limit(500),sb.from('edicoes').select('*').order('created_at',{ascending:false}).limit(300),sb.from('pessoas').select('*').order('nome'),sb.from('funcoes').select('*').order('nome'),sb.from('recolhimentos').select('*').order('created_at',{ascending:false}).limit(500),sb.from('cargos').select('*'),sb.from('kit_itens').select('*').order('created_at'),sb.from('kit_conferencias').select('*').order('created_at',{ascending:false}).limit(2000),sb.from('kit_termos').select('*').order('created_at',{ascending:false}),sb.from('kit_extravios').select('*').order('created_at',{ascending:false})]);
+ const [f,l,m,e,pe,fu,rc,cg,ki,kc,kt,kx,ut,um,up]=await Promise.all([sb.from('ferramentas').select('*').order('nome'),sb.from('locais').select('*').order('nome'),
+  sb.from('movimentacoes').select('*').order('created_at',{ascending:false}).limit(500),sb.from('edicoes').select('*').order('created_at',{ascending:false}).limit(300),sb.from('pessoas').select('*').order('nome'),sb.from('funcoes').select('*').order('nome'),sb.from('recolhimentos').select('*').order('created_at',{ascending:false}).limit(500),sb.from('cargos').select('*'),sb.from('kit_itens').select('*').order('created_at'),sb.from('kit_conferencias').select('*').order('created_at',{ascending:false}).limit(2000),sb.from('kit_termos').select('*').order('created_at',{ascending:false}),sb.from('kit_extravios').select('*').order('created_at',{ascending:false}),sb.from('utensilios').select('*').order('nome'),sb.from('utensilios_mov').select('*').order('created_at',{ascending:false}).limit(2000),sb.from('utensilios_pessoas').select('*').order('nome')]);
  const mAll=m.data||[],ehTr=x=>x.tipo==='retirada'&&(x.recolhimento_id||/^(Transferência urgente|Trâmite da 1ª)/.test(x.obs||''));
- D={f:f.data||[],l:l.data||[],m:mAll.filter(x=>!ehTr(x)),mT:mAll.filter(ehTr),e:e.data||[],p:pe.data||[],fn:fu.data||[],rc:rc.data||[],ki:ki.data||[],kc:kc.data||[],kx:kx.data||[],kxErr:kx.error?(kx.error.message||'erro'):'',kt:kt.data||[],ktErr:kt.error?(kt.error.message||'erro'):'',kErr:ki.error?(ki.error.message||'erro'):''};CG=Object.fromEntries((cg.data||[]).map(r=>[r.user_id,r]))}
+ D={f:f.data||[],l:l.data||[],m:mAll.filter(x=>!ehTr(x)),mT:mAll.filter(ehTr),e:e.data||[],p:pe.data||[],fn:fu.data||[],rc:rc.data||[],ki:ki.data||[],kc:kc.data||[],kx:kx.data||[],kxErr:kx.error?(kx.error.message||'erro'):'',kt:kt.data||[],ktErr:kt.error?(kt.error.message||'erro'):'',kErr:ki.error?(ki.error.message||'erro'):'',ut:ut.data||[],um:um.data||[],up:up.data||[],utErr:ut.error?(ut.error.message||'erro'):''};CG=Object.fromEntries((cg.data||[]).map(r=>[r.user_id,r]))}
 
 // ---------- Modal / formulário genérico ----------
 function form(title,fields,okLabel,onSubmit){
@@ -1619,10 +1619,118 @@ function kitRel(tipo){const ps=kLista();if(!ps.length)return toast('Nenhuma pess
  try{baixar(tipo,'kits_pessoais_'+kHoje(),'CIMI · Kits pessoais de ferramentas',`${ps.length} pessoa(s) · ${kUn(ps.flatMap(p=>kIt(p.id)))} unidade(s) em posse · valor total ${kBRL(kTot(ps.flatMap(p=>kIt(p.id))))}${fl}`,blocos,w)}catch(x){if(w)w.close();toast('Erro: '+(x.message||x))}}
 
 // ---------- Telas ----------
+// ---------- Utensílios (Escada, Mangueira, Extensão, ...) ----------
+const UT_TIPOS=['Escada','Mangueira','Extensão'],UT_IC={'Escada':'🪜','Mangueira':'💧','Extensão':'🔌'},UT_COR=['#1f6fb2','#c2410c','#7c3aed','#0f766e','#b45309','#be185d','#4d7c0f','#475569'];
+let utFlt='todos',utTipo='todos',utQ='',utVer='lista';
+const UTN={saida:'📤 Saída (levou)',devolucao:'📥 Devolvido ao CIMI',transferencia:'🔁 Transferido',baixa:'⛔ Baixa',reativado:'♻️ Reativado',cadastro:'🆕 Cadastrado',edicao:'✏️ Editado'};
+const utTiposAll=()=>{const s=[...UT_TIPOS];(D.ut||[]).forEach(u=>{if(u.tipo&&!s.some(t=>t.toLowerCase()===u.tipo.toLowerCase()))s.push(u.tipo)});return s};
+const utIc=t=>UT_IC[t]||'🧰',utCor=t=>UT_COR[Math.max(0,utTiposAll().indexOf(t))%UT_COR.length];
+const utLoc=id=>id?(D.l.find(x=>String(x.id)===String(id))?.nome||'—'):'CIMI';
+const utNm=u=>u.nome+(u.identificacao?' · '+u.identificacao:'');
+const utDest=()=>{const gi=x=>{const i=GRUPOS.indexOf(x.grupo);return i<0?99:i};return D.l.filter(x=>x.tipo!=='estoque').sort((a,b)=>gi(a)-gi(b)||a.nome.localeCompare(b.nome)).map(x=>[x.id,x.nome,x.grupo||'Outros'])};
+const utPesOpts=()=>[['','— Selecionar pessoa —'],
+ ...D.p.filter(p=>p.ativo).sort((a,b)=>porFuncao(FN(a.funcao_id)?.nome||'Sem função',a.nome,FN(b.funcao_id)?.nome||'Sem função',b.nome)).map(p=>[p.id,p.nome,FN(p.funcao_id)?.nome||'Sem função']),
+ ...(D.up||[]).filter(p=>p.ativo).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')).map(p=>['u:'+p.id,p.nome,'Somente Utensílios'])];
+const utQuem=v=>{if(v.pid){if(v.pid.startsWith('u:')){const p=(D.up||[]).find(x=>'u:'+x.id===v.pid);return{id:v.pid,nome:p?.nome||''}}const p=D.p.find(x=>String(x.id)===v.pid);return{id:v.pid,nome:p?.nome||''}}return{id:null,nome:(v.outro||'').trim()}};
+const utPesFields=sel=>[{k:'pid',l:'👷 Quem levou',t:'select',value:sel||'',opts:utPesOpts()},{k:'outro',l:'Ou digite o nome (se não estiver na lista)'}];
+async function utMov(u,tipo,extra){const r={utensilio_id:u.id,tipo,usuario_id:me.id,usuario_nome:me.nome,...extra};const {error}=await sb.from('utensilios_mov').insert(r);if(error)throw error}
+async function utUp(file,id){const bl=await shrink(file),pa=`utensilios/${id}/${Date.now()}.jpg`;const {error}=await sb.storage.from('fotos').upload(pa,bl,{contentType:'image/jpeg'});if(error)throw error;return sb.storage.from('fotos').getPublicUrl(pa).data.publicUrl}
+const UTS={disponivel:'Disponível (CIMI)',em_uso:'Em uso',baixa:'Baixa'};
+
+function utensilios(){
+ if(D.utErr)return`<div class="card" style="border-left:6px solid var(--o)"><b>⚠ A aba Utensílios ainda não foi ativada no banco de dados.</b><div class="m" style="margin-top:6px">Rode o arquivo <b>utensilios.sql</b> no Supabase (SQL Editor → New query → colar → Run) e depois atualize esta página com Ctrl+F5.</div><div class="m" style="margin-top:6px">Detalhe técnico: ${esc(D.utErr)}</div></div>`;
+ const U=D.ut||[],tps=utTiposAll().filter(t=>U.some(u=>u.tipo===t)||UT_TIPOS.includes(t));if(utTipo!=='todos'&&!tps.includes(utTipo))utTipo='todos';
+ const doTipo=U.filter(u=>utTipo==='todos'||u.tipo===utTipo),c=k=>doTipo.filter(u=>k==='todos'||u.status===k).length;
+ const chip=(id,ic,nome,cor,n)=>`<button class="gc ${utTipo===id?'on':''}" style="--c:${cor}" onclick="utTipo='${esc(id)}';render()"><span class="ic">${ic}</span><b>${esc(nome)}</b><span class="n">${n}</span> <span style="font-size:13px">${U.filter(u=>(id==='todos'||u.tipo===id)&&u.status==='em_uso').length} em uso</span><div class="bar2"><i style="width:${U.length?Math.round(n/U.length*100):0}%"></i></div></button>`;
+ const top=`<div class="gg">${chip('todos','🧰','Todos os utensílios','#1d2a22',U.length)}${tps.map(t=>chip(t,utIc(t),t,utCor(t),U.filter(u=>u.tipo===t).length)).join('')}</div>
+ <div class="cards">${[['todos','Total','var(--tx,#1d2a22)'],['disponivel','Disponíveis no CIMI','var(--g)'],['em_uso','Em uso nos locais','var(--o)'],['baixa','Baixa','#888']].map(t=>`<div class="card stc ${utFlt===t[0]?'on':''}" style="--sc:${t[2]};cursor:pointer" role="button" tabindex="0" onclick="utFlt=(utFlt==='${t[0]}'?'todos':'${t[0]}');render()"><b style="color:${t[2]}">${c(t[0])}</b><span>${t[1]}</span></div>`).join('')}</div>
+ <div class="acts" style="margin:4px 0 12px"><button class="btn ${utVer==='lista'?'':'o'}" style="flex:1" onclick="utVer='lista';render()">🧰 Utensílios</button><button class="btn ${utVer==='mov'?'':'o'}" style="flex:1" onclick="utVer='mov';render()">🕘 Movimentações</button><button class="btn o" style="flex:1" onclick="utPessoas()">👷 Pessoas só desta aba (${(D.up||[]).filter(p=>p.ativo).length})</button></div>`;
+ if(utVer==='mov'){const ms=(D.um||[]).filter(m=>{const u=U.find(x=>x.id===m.utensilio_id);return u&&(utTipo==='todos'||u.tipo===utTipo)&&(`${utNm(u)} ${u.patrimonio||''} ${m.pessoa_nome||''} ${utLoc(m.local_id)} ${m.obs||''}`).toLowerCase().includes(utQ.toLowerCase())});
+  return top+`<div class="bar"><input id="utq" autocomplete="off" placeholder="🔎 Buscar utensílio, pessoa, local..." value="${esc(utQ)}" oninput="utQ=this.value;clearTimeout(window.utT);utT=setTimeout(()=>{render();const i=document.getElementById('utq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)"></div>
+  <div class="tw"><table><tr><th>Quando</th><th>Utensílio</th><th>Movimento</th><th>Local</th><th>Quem levou / devolveu</th><th>Lançado por</th></tr>${ms.slice(0,300).map(m=>{const u=U.find(x=>x.id===m.utensilio_id);return`<tr><td>${new Date(m.created_at).toLocaleString('pt-BR')}</td><td><b>${esc(utIc(u.tipo))} ${esc(utNm(u))}</b>${u.patrimonio?`<div class="m">Pat. ${esc(u.patrimonio)}</div>`:''}</td><td>${UTN[m.tipo]||esc(m.tipo)}${m.obs?`<div class="m">${esc(m.obs)}</div>`:''}${m.foto_url?`<div><a href="#" onclick="foto('${esc(m.foto_url)}');return false">📷 foto</a></div>`:''}</td><td>${esc(m.tipo==='devolucao'||m.tipo==='cadastro'?'CIMI':utLoc(m.local_id))}</td><td>${esc(m.pessoa_nome||'—')}</td><td>${esc(m.usuario_nome||'—')}</td></tr>`}).join('')||'<tr><td colspan=6 class="m">Nenhuma movimentação.</td></tr>'}</table></div>`}
+ const list=doTipo.filter(u=>(utFlt==='todos'||u.status===utFlt)&&(`${utNm(u)} ${u.tipo} ${u.patrimonio||''} ${u.pessoa_nome||''} ${u.status==='em_uso'?utLoc(u.local_id):''}`).toLowerCase().includes(utQ.toLowerCase()))
+  .sort((a,b)=>a.tipo.localeCompare(b.tipo,'pt-BR')||a.nome.localeCompare(b.nome,'pt-BR',{numeric:true})||(a.identificacao||'').localeCompare(b.identificacao||'','pt-BR',{numeric:true}));
+ return top+`<div class="m" style="margin:-4px 0 10px">Mostrando <b style="display:inline;font-size:inherit">${list.length}</b> utensílio(s)${utFlt==='todos'?'':' — '+UTS[utFlt]}${utTipo==='todos'?'':' · '+esc(utTipo)}.</div>
+ <div class="bar"><input id="utq" autocomplete="off" placeholder="🔎 Buscar utensílio, patrimônio, local, pessoa..." value="${esc(utQ)}" oninput="utQ=this.value;clearTimeout(window.utT);utT=setTimeout(()=>{render();const i=document.getElementById('utq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
+ <button class="btn" onclick="utNovo()">+ Novo utensílio</button></div>
+ <div class="tw"><table><tr><th>Utensílio</th><th>Patrimônio</th><th>Status</th><th>Local atual</th><th>Com quem</th><th>Ações</th></tr>
+ ${list.map(u=>`<tr><td><b>${esc(u.nome)}</b>${u.identificacao?`<div class="m">${esc(u.identificacao)}</div>`:''}<span class="pill">${utIc(u.tipo)} ${esc(u.tipo)}</span>${u.obs?`<div class="m">${esc(u.obs)}</div>`:''}</td><td>${esc(u.patrimonio||'—')}</td>
+ <td><span class="bd ${u.status}">${UTS[u.status]}</span>${u.status==='baixa'&&u.motivo_baixa?`<div class="m" style="max-width:220px">${esc(u.motivo_baixa)}</div>`:''}${u.status==='em_uso'&&u.saida_em?`<div class="m">desde ${new Date(u.saida_em).toLocaleDateString('pt-BR')}</div>`:''}</td>
+ <td>${u.status==='em_uso'?esc(utLoc(u.local_id)):u.status==='disponivel'?'CIMI':'—'}</td><td>${u.status==='em_uso'?esc(u.pessoa_nome||'—'):'—'}</td>
+ <td class="acts">${u.status==='disponivel'?`<button class="btn s y" onclick="utRetirar('${u.id}')">Retirar</button>`:''}${u.status==='em_uso'?`<button class="btn s" onclick="utDevolver('${u.id}')">Devolver</button><button class="btn s o" onclick="utTransf('${u.id}')">🔁 Transferir</button>`:''}
+ <button class="btn s o" onclick="utHist('${u.id}')">Histórico</button><button class="btn s o" onclick="utEditar('${u.id}')">✏️</button></td></tr>`).join('')||'<tr><td colspan=6 class="m">Nenhum utensílio encontrado. Clique em “+ Novo utensílio” para cadastrar.</td></tr>'}</table></div>`}
+
+const utGet=id=>(D.ut||[]).find(x=>x.id===id);
+function utNovo(){const tp=utTiposAll();
+ form('🆕 Novo utensílio',[{k:'tipo',l:'Tipo de utensílio',t:'select',value:utTipo!=='todos'?utTipo:'',opts:[['','— Escolha —'],...tp.map(t=>[t,utIc(t)+' '+t]),['__novo','➕ Outro tipo (digite abaixo)']]},
+  {k:'novo',l:'Novo tipo (se escolheu “Outro”) — ex.: Carrinho, Lona, Cone'},
+  {k:'nome',l:'Descrição (ex.: Escada de alumínio 7 degraus) — se deixar vazio usa o tipo'},
+  {k:'ident',l:'Identificação / nº (opcional)'},{k:'pat',l:'Patrimônio (opcional)'},
+  {k:'qtd',l:'Quantidade de unidades iguais (cada uma vira uma linha numerada)',t:'number',value:'1'},{k:'obs',l:'Observação',t:'area'}],'Cadastrar',async v=>{
+  let tipo=v.tipo==='__novo'?v.novo.replace(/\s+/g,' ').trim():v.tipo;if(!tipo)return'Escolha o tipo ou digite um novo tipo.';
+  const ja=utTiposAll().find(t=>t.toLowerCase()===tipo.toLowerCase());if(ja)tipo=ja;else tipo=tipo.charAt(0).toUpperCase()+tipo.slice(1);
+  const n=Math.max(1,Math.min(50,parseInt(v.qtd)||1)),nome=v.nome||tipo;
+  const rows=Array.from({length:n},(_,i)=>({tipo,nome,identificacao:n>1?((v.ident?v.ident+' ':'')+'nº '+(i+1)):(v.ident||null),patrimonio:n>1?null:(v.pat||null),obs:v.obs||null,status:'disponivel',usuario_id:me.id,usuario_nome:me.nome}));
+  const {data,error}=await sb.from('utensilios').insert(rows).select();if(error)throw error;
+  await sb.from('utensilios_mov').insert((data||[]).map(u=>({utensilio_id:u.id,tipo:'cadastro',obs:v.obs||null,usuario_id:me.id,usuario_nome:me.nome})));
+  await logEdit('utensilios',tipo+' — '+nome,[['cadastro','',`${n} unidade(s)${v.pat&&n===1?' · pat. '+v.pat:''}`]]);toast(n>1?n+' utensílios cadastrados ✔':'Utensílio cadastrado ✔')})}
+function utRetirar(id){const u=utGet(id);if(!u)return;
+ form(`📤 Retirar: ${esc(utNm(u))}`,[{k:'local',l:'📍 Para qual local (Terminal / Estação)',t:'select',opts:[['','— Selecione o local —'],...utDest()]},...utPesFields(),{k:'foto',l:'📷 Foto (opcional)',t:'file'},{k:'obs',l:'Observação',t:'area'}],'Confirmar saída',async v=>{
+  if(!v.local)return'Selecione o local de destino.';const p=utQuem(v);if(p.nome.length<3)return'Informe quem levou o utensílio.';
+  const {data,error}=await sb.from('utensilios').update({status:'em_uso',local_id:String(v.local),pessoa_id:p.id,pessoa_nome:p.nome,saida_em:new Date().toISOString()}).eq('id',id).eq('status','disponivel').select();if(error)throw error;
+  if(!data||!data.length)return'Este utensílio não está mais disponível (alguém já lançou a saída). Atualize a página.';
+  const url=v.foto?await utUp(v.foto,id):null;await utMov(u,'saida',{local_id:String(v.local),pessoa_nome:p.nome,obs:v.obs||null,foto_url:url});
+  await logEdit('utensilios',utNm(u),[['saída','CIMI',`${utLoc(v.local)} · com ${p.nome}`]]);toast('Saída registrada ✔')})}
+function utDevolver(id){const u=utGet(id);if(!u)return;
+ form(`📥 Devolver ao CIMI: ${esc(utNm(u))}`,[...utPesFields(u.pessoa_id||''),{k:'obs',l:'Observação (estado do utensílio, etc.)',t:'area'}].map(f=>f.k==='pid'?{...f,l:'👷 Quem devolveu'}:f).map(f=>f.k==='outro'&&!u.pessoa_id?{...f,value:u.pessoa_nome||''}:f),'Confirmar devolução',async v=>{
+  const p=utQuem(v);const {error}=await sb.from('utensilios').update({status:'disponivel',local_id:null,pessoa_id:null,pessoa_nome:null,saida_em:null}).eq('id',id);if(error)throw error;
+  await utMov(u,'devolucao',{local_id:u.local_id,pessoa_nome:p.nome||u.pessoa_nome,obs:v.obs||null});
+  await logEdit('utensilios',utNm(u),[['devolução',`${utLoc(u.local_id)} · com ${u.pessoa_nome||'—'}`,'CIMI']]);toast('Devolução registrada ✔')})}
+function utTransf(id){const u=utGet(id);if(!u)return;
+ form(`🔁 Transferir: ${esc(utNm(u))}`,[{k:'x',l:`Hoje está em <b>${esc(utLoc(u.local_id))}</b> com <b>${esc(u.pessoa_nome||'—')}</b>`,t:'hidden'},{k:'local',l:'📍 Novo local',t:'select',value:u.local_id||'',opts:[['','— Selecione o local —'],...utDest()]},...utPesFields(u.pessoa_id||'').map(f=>f.k==='pid'?{...f,l:'👷 Com quem fica agora'}:f.k==='outro'&&!u.pessoa_id?{...f,value:u.pessoa_nome||''}:f),{k:'obs',l:'Observação',t:'area'}],'Confirmar transferência',async v=>{
+  if(!v.local)return'Selecione o novo local.';const p=utQuem(v);if(p.nome.length<3)return'Informe com quem o utensílio fica.';
+  const {error}=await sb.from('utensilios').update({local_id:String(v.local),pessoa_id:p.id,pessoa_nome:p.nome}).eq('id',id);if(error)throw error;
+  await utMov(u,'transferencia',{local_id:String(v.local),pessoa_nome:p.nome,obs:`De ${utLoc(u.local_id)} (${u.pessoa_nome||'—'})`+(v.obs?' · '+v.obs:'')});
+  await logEdit('utensilios',utNm(u),[['transferência',`${utLoc(u.local_id)} · ${u.pessoa_nome||'—'}`,`${utLoc(v.local)} · ${p.nome}`]]);toast('Transferência registrada ✔')})}
+function utHist(id){const u=utGet(id);if(!u)return;const ms=(D.um||[]).filter(m=>m.utensilio_id===id);
+ exModal(`<h3>🕘 Histórico: ${esc(utNm(u))}</h3><div class="m" style="margin-bottom:8px">${utIc(u.tipo)} ${esc(u.tipo)}${u.patrimonio?' · Pat. '+esc(u.patrimonio):''} · ${UTS[u.status]}${u.status==='em_uso'?' em '+esc(utLoc(u.local_id))+' com '+esc(u.pessoa_nome||'—'):''}</div>
+ <div style="max-height:60vh;overflow:auto">${ms.map(m=>`<div class="tl"><strong>${UTN[m.tipo]||esc(m.tipo)}</strong> <span class="m">${new Date(m.created_at).toLocaleString('pt-BR')}</span>${m.tipo==='saida'||m.tipo==='transferencia'?`<div>📍 ${esc(utLoc(m.local_id))}${m.pessoa_nome?' · 👷 '+esc(m.pessoa_nome):''}</div>`:m.tipo==='devolucao'?`<div>Voltou de ${esc(utLoc(m.local_id))}${m.pessoa_nome?' · devolvido por '+esc(m.pessoa_nome):''}</div>`:''}${m.obs?`<div class="m">💬 ${esc(m.obs)}</div>`:''}${m.foto_url?`<img src="${esc(m.foto_url)}" style="max-width:120px;border-radius:8px;margin-top:4px;cursor:zoom-in" onclick="foto('${esc(m.foto_url)}')">`:''}<div class="m">Lançado por ${esc(m.usuario_nome||'—')}</div></div>`).join('')||'<p class="m">Sem movimentações.</p>'}</div>
+ <div class="acts" style="margin-top:12px"><button class="btn o" id="uhx" style="flex:1">Fechar</button></div>`,(m,c)=>{m.querySelector('#uhx').onclick=c})}
+function utEditar(id){const u=utGet(id);if(!u)return;const tp=utTiposAll();
+ const acoes=[['editar','✏️ Alterar dados'],...(u.status==='baixa'?[['reativar','♻️ Reativar (voltar a disponível no CIMI)']]:[['baixa','⛔ Dar baixa (quebrou, perdeu...)']]),...(me.papel==='principal'?[['excluir','🗑 Excluir o cadastro (lançado errado)']]:[])];
+ form(`✏️ ${esc(utNm(u))}`,[{k:'acao',l:'O que deseja fazer?',t:'select',value:'editar',opts:acoes},
+  {k:'tipo',l:'Tipo',t:'select',value:u.tipo,opts:[...tp.map(t=>[t,utIc(t)+' '+t]),['__novo','➕ Outro tipo (digite abaixo)']]},{k:'novo',l:'Novo tipo (se escolheu “Outro”)'},
+  {k:'nome',l:'Descrição',value:u.nome},{k:'ident',l:'Identificação / nº',value:u.identificacao||''},{k:'pat',l:'Patrimônio',value:u.patrimonio||''},{k:'obs',l:'Observação',t:'area',value:u.obs||''},
+  {k:'motivo',l:'Motivo (obrigatório para baixa/exclusão)',t:'area'},pwField],'Confirmar',async v=>{
+  if(!await checkPw(v.senha))return'Senha incorreta.';
+  if(v.acao==='baixa'||v.acao==='excluir'){if(v.motivo.length<3)return'Informe o motivo.'}
+  if(v.acao==='excluir'){const {error}=await sb.from('utensilios').delete().eq('id',id);if(error)throw error;await logEdit('utensilios',utNm(u),[['excluído',u.tipo+' · '+UTS[u.status],'— '+v.motivo]]);{toast('Utensílio excluído ✔');return}}
+  if(v.acao==='baixa'){if(u.status==='em_uso'&&!confirm(`Este utensílio está em ${utLoc(u.local_id)} com ${u.pessoa_nome||'—'}. Dar baixa assim mesmo?`))return'Cancelado.';
+   const {error}=await sb.from('utensilios').update({status:'baixa',motivo_baixa:v.motivo,local_id:null,pessoa_id:null,pessoa_nome:null,saida_em:null}).eq('id',id);if(error)throw error;
+   await utMov(u,'baixa',{obs:v.motivo,local_id:u.local_id,pessoa_nome:u.pessoa_nome});await logEdit('utensilios',utNm(u),[['status',UTS[u.status],'Baixa — '+v.motivo]]);{toast('Baixa registrada ✔');return}}
+  if(v.acao==='reativar'){const {error}=await sb.from('utensilios').update({status:'disponivel',motivo_baixa:null}).eq('id',id);if(error)throw error;
+   await utMov(u,'reativado',{obs:v.motivo||null});await logEdit('utensilios',utNm(u),[['status','Baixa','Disponível (CIMI)']]);{toast('Utensílio reativado ✔');return}}
+  let tipo=v.tipo==='__novo'?v.novo.replace(/\s+/g,' ').trim():v.tipo;if(!tipo)return'Digite o novo tipo.';const ja=utTiposAll().find(t=>t.toLowerCase()===tipo.toLowerCase());if(ja)tipo=ja;
+  const nv={tipo,nome:v.nome||tipo,identificacao:v.ident||null,patrimonio:v.pat||null,obs:v.obs||null},nm={tipo:'tipo',nome:'descrição',identificacao:'identificação',patrimonio:'patrimônio',obs:'observação'};
+  const diffs=Object.keys(nv).filter(k=>(u[k]||'')!==(nv[k]||'')).map(k=>[nm[k],u[k]||'',nv[k]||'']);if(!diffs.length)return'Nada foi alterado.';
+  const {error}=await sb.from('utensilios').update(nv).eq('id',id);if(error)throw error;
+  await utMov(u,'edicao',{obs:diffs.map(d=>`${d[0]}: ${d[1]||'—'} → ${d[2]||'—'}`).join('; ')});await logEdit('utensilios',utNm(u),diffs);toast('Utensílio atualizado ✔')})}
+function utPessoas(){const ps=[...(D.up||[])].sort((a,b)=>(b.ativo-a.ativo)||a.nome.localeCompare(b.nome,'pt-BR'));
+ exModal(`<h3>👷 Pessoas só da aba Utensílios</h3><div class="m" style="margin-bottom:8px">Estes nomes aparecem apenas aqui (em “Quem levou”), junto com as pessoas já cadastradas no sistema. Não entram nas outras abas.</div>
+ <div style="max-height:45vh;overflow:auto">${ps.map(p=>`<div class="tl" style="display:flex;align-items:center;gap:8px;${p.ativo?'':'opacity:.55'}"><strong style="flex:1">${esc(p.nome)}</strong>${p.ativo?'':'<span class="pill">inativo</span>'}<button class="btn s o" data-up="${p.id}" data-at="${p.ativo?0:1}">${p.ativo?'Desativar':'Reativar'}</button></div>`).join('')||'<p class="m">Nenhuma pessoa.</p>'}</div>
+ <label>Adicionar nome</label><input id="upn" autocomplete="off" placeholder="Nome completo"><div class="err" id="upe"></div>
+ <div class="acts" style="margin-top:12px"><button class="btn" id="upa" style="flex:1">+ Adicionar</button><button class="btn o" id="upx">Fechar</button></div>`,(m,c)=>{m.querySelector('#upx').onclick=c;const er=m.querySelector('#upe');
+  m.querySelector('#upa').onclick=async e=>{const n=m.querySelector('#upn').value.replace(/\s+/g,' ').trim();if(n.length<3)return er.textContent='Digite o nome completo.';
+   if((D.up||[]).some(p=>p.nome.toLowerCase()===n.toLowerCase()))return er.textContent='Esse nome já está na lista.';e.target.disabled=true;
+   const {error}=await sb.from('utensilios_pessoas').insert({nome:n});if(error){e.target.disabled=false;return er.textContent='Erro: '+error.message}
+   await logEdit('utensilios','Pessoas da aba Utensílios',[['pessoa adicionada','',n]]);c();await load();render();utPessoas();toast('Nome adicionado ✔')};
+  m.querySelectorAll('[data-up]').forEach(b=>b.onclick=async()=>{const p=(D.up||[]).find(x=>x.id===b.dataset.up),at=b.dataset.at==='1';b.disabled=true;
+   const {error}=await sb.from('utensilios_pessoas').update({ativo:at}).eq('id',p.id);if(error){b.disabled=false;return er.textContent='Erro: '+error.message}
+   await logEdit('utensilios','Pessoas da aba Utensílios',[[at?'pessoa reativada':'pessoa desativada',p.nome,at?'ativo':'inativo']]);c();await load();render();utPessoas()})})}
 function render(){
- const tabs=[['painel','🧰 Ferramentas'],['hist','🕘 Movimentações'],['locais','📍 Locais'],['pessoas','👷 Pessoas'],['kits','🎒 Kits pessoais'+((()=>{const n=(D.p||[]).filter(p=>kDiv(p.id)).length;return n?' <span class="pill u" title="Kits com divergência na última conferência">'+n+'</span>':''})())],['funcoes','🏷️ Funções'],['edic','✏️ Edições']];{const nr=rcPend().length+rcRec().length;tabs.push(['recol','🚚 Recolhimentos'+(nr?' <span class="pill u">'+nr+'</span>':'')]);const na=aprPend().length;tabs.push(['aprov','🔀 Aprovações'+(na?' <span class="pill u">'+na+'</span>':'')])}if(me.papel==='principal')tabs.push(['acessos','🔑 Acessos']);
- $('#app').innerHTML=`<header><h1>🛠️ CIMI · Controle de Ferramentas <span style="font-size:11px;font-weight:400;opacity:.75">versão 27/11 12h30</span></h1><small>${esc(me.nome)} (${meCargo()||(me.papel==='principal'?'principal':'correlato')})</small><button class="btn o s" onclick="sair()">Sair</button></header>
- <nav>${tabs.map(t=>`<button class="${tab===t[0]?'on':''}" onclick="tab='${t[0]}';q='';render()">${t[1]}</button>`).join('')}</nav><main>${{painel,hist:histView,locais,pessoas,kits,funcoes,edic,acessos,recol:recolHtml,aprov:aprovView}[tab]()}</main>`;
+ const tabs=[['painel','🧰 Ferramentas'],['hist','🕘 Movimentações'],['locais','📍 Locais'],['pessoas','👷 Pessoas'],['kits','🎒 Kits pessoais'+((()=>{const n=(D.p||[]).filter(p=>kDiv(p.id)).length;return n?' <span class="pill u" title="Kits com divergência na última conferência">'+n+'</span>':''})())],['utens','🪜 Utensílios'+((()=>{const n=(D.ut||[]).filter(u=>u.status==='em_uso').length;return n?' <span class="pill" title="Utensílios fora do CIMI">'+n+'</span>':''})())],['funcoes','🏷️ Funções'],['edic','✏️ Edições']];{const nr=rcPend().length+rcRec().length;tabs.push(['recol','🚚 Recolhimentos'+(nr?' <span class="pill u">'+nr+'</span>':'')]);const na=aprPend().length;tabs.push(['aprov','🔀 Aprovações'+(na?' <span class="pill u">'+na+'</span>':'')])}if(me.papel==='principal')tabs.push(['acessos','🔑 Acessos']);
+ $('#app').innerHTML=`<header><h1>🛠️ CIMI · Controle de Ferramentas <span style="font-size:11px;font-weight:400;opacity:.75">versão 03/12 15h40</span></h1><small>${esc(me.nome)} (${meCargo()||(me.papel==='principal'?'principal':'correlato')})</small><button class="btn o s" onclick="sair()">Sair</button></header>
+ <nav>${tabs.map(t=>`<button class="${tab===t[0]?'on':''}" onclick="tab='${t[0]}';q='';render()">${t[1]}</button>`).join('')}</nav><main>${{painel,hist:histView,locais,pessoas,kits,utens:utensilios,funcoes,edic,acessos,recol:recolHtml,aprov:aprovView}[tab]()}</main>`;
  const s=$('#q');if(s){s.oninput=e=>{if(!e.inputType){e.target.value=q;return}q=e.target.value;const p=e.target.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)}}
  if(kReabre){const k=kReabre;kReabre=null;kitVer(k);if(kExtPend&&String(kExtPend.pid)===String(k)){const e=kExtPend;kExtPend=null;kitExtravioGerar(e.pid,e.ids)}}}
 const recAtiva=fid=>(D.rc||[]).find(r=>r.ferramenta_id===fid&&(r.status==='pendente'||r.status==='recolhido'));
